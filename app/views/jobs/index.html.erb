@@ -1,0 +1,118 @@
+<h1>Список вакансий</h1>
+
+<div id="tabs" style="margin-bottom: 20px;">
+  <button onclick="filterJobs('new')">New</button>
+  <button onclick="filterJobs('applied')">Applied</button>
+  <button onclick="filterJobs('not_a_fit')">Not a fit</button>
+  <button onclick="filterJobs('refusal')">Refusal</button>
+  <%= "Count #{@jobs.where(status: nil).size}" %>
+</div>
+
+<div id="jobs-list">
+  <% @jobs.each_with_index do |job, i| %>
+    <% status = job.status.presence || 'new' %>
+    <div class="job-item" data-status="<%= status %>" style="border-bottom:1px solid #ccc;padding:5px 0;font-size:14px">
+
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div style="flex-grow: 1; min-width: 0;">
+          <strong><%= job.title %></strong> — 
+          <em><%= job.company&.name || "неизвестно" %></em> — 
+          <a href="#" onclick="event.preventDefault();toggle(<%= i %>)">Описание</a> — 
+          <a href="<%= job.url %>" target="_blank">Открыть</a>
+          <span><%= job.keyword_count %></span>
+          <span><%= job.created_at.in_time_zone("Pacific Time (US & Canada)").strftime("%B %d, %Y %I:%M %p") %></span>
+        </div>
+
+        <div style="white-space: nowrap;">
+          <span id="status-<%= job.id %>" style="margin-right: 10px;"><%= job.status %></span>
+          <% if job.status.blank? %>
+            <button onclick="updateStatus(<%= job.id %>, 'applied', this)">Apply</button>
+            <button onclick="updateStatus(<%= job.id %>, 'not_a_fit', this)">Don't fit</button>
+            <button onclick="updateStatus(<%= job.id %>, 'refusal', this)">Refusal</button>
+          <% end %>
+        </div>
+      </div>
+
+      <div id="desc-<%= i %>" style="display:none;margin-top:5px"><%= raw job.description_html || job.description %></div>
+    </div>
+  <% end %>
+</div>
+
+<script>
+  function toggle(i) {
+    const el = document.getElementById(`desc-${i}`);
+    if (el) {
+      el.style.display = el.style.display === "none" ? "block" : "none";
+    }
+  }
+
+  function updateStatus(jobId, status, button) {
+    fetch(`/jobs/${jobId}/update_status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
+      },
+      body: JSON.stringify({ status: status })
+    })
+    .then(response => response.json())
+    .then(data => {
+      document.getElementById(`status-${jobId}`).innerText = data.status;
+
+      const container = button.closest('.job-item');
+      if (container) {
+        const buttons = container.querySelectorAll('button');
+        buttons.forEach(btn => btn.style.display = 'none');
+      }
+
+      container.setAttribute('data-status', data.status);
+
+      const currentTab = document.querySelector('.tab-active')?.dataset?.tab;
+      if (currentTab && currentTab !== data.status) {
+        container.style.display = 'none';
+      }
+
+      // Только если нажата кнопка Apply
+      if (status === 'applied') {
+        const link = container.querySelector('a[target="_blank"]');
+        if (link) {
+          window.open(link.href, '_blank');
+        }
+      }
+    })
+    .catch(error => {
+      console.error('Ошибка при обновлении статуса:', error);
+    });
+  }
+
+
+  function filterJobs(status) {
+    // Подсветка активной вкладки
+    document.querySelectorAll('#tabs button').forEach(btn => {
+      btn.classList.remove('tab-active');
+      if (btn.textContent.toLowerCase().replaceAll(' ', '_') === status) {
+        btn.classList.add('tab-active');
+        btn.dataset.tab = status;
+      }
+    });
+
+    document.querySelectorAll('.job-item').forEach(item => {
+      item.style.display = item.dataset.status === status ? '' : 'none';
+    });
+  }
+
+  // Стилизация активной вкладки (необязательно, просто для удобства)
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement('style');
+    style.innerHTML = `
+      #tabs button.tab-active {
+        background-color: #007bff;
+        color: white;
+      }
+    `;
+    document.head.appendChild(style);
+
+    // по умолчанию вкладка "New"
+    filterJobs('new');
+  });
+</script>
